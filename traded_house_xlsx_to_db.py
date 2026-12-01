@@ -34,7 +34,7 @@ XLSX_GLOB = "*_좌표.xlsx"
 HEADER_ROW = 5  # 실제 표 헤더가 있는 엑셀 행(0-index)
 HOUSE_TABLE_NAME = "TBL_TRADED_HOUSE"
 MAPPING_TABLE_NAME = "TBL_MAPPING_HOUSE_BUILDING"
-INSERT_BATCH_SIZE = 200
+INSERT_BATCH_SIZE = 2000  # multi-row INSERT 1건에 묶을 행 수
 
 DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
@@ -83,7 +83,10 @@ CREATE TABLE IF NOT EXISTS {MAPPING_TABLE_NAME} (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='거래된 주택 - 건축물대장 매핑 테이블';
 """
 
-INSERT_HOUSE_SQL = f"""
+# VALUES 안에 ST_SRID(POINT(...)) 함수가 있어 pymysql executemany가 multi-row INSERT로
+# 합쳐주지 않고 행마다 execute한다. 그래서 행 템플릿을 mogrify로 직접 이어붙여
+# "INSERT ... VALUES (...), (...), ..." 한 문장으로 보낸다.
+INSERT_HOUSE_PREFIX = f"""
 INSERT INTO {HOUSE_TABLE_NAME}
     (sigungu, jibeon, house_type, road_condition, total_floor_area,
      site_area, contract_year_month, contract_day, transaction_amount, buyer,
@@ -91,12 +94,15 @@ INSERT INTO {HOUSE_TABLE_NAME}
      brokerage_location, confirmed_jibeon, has_overall_title, pnu, land_area,
      official_land_price, coordinates)
 VALUES
-    (%s, %s, %s, %s, %s,
-     %s, %s, %s, %s, %s,
-     %s, %s, %s, %s, %s,
-     %s, %s, %s, %s, %s,
-     %s, ST_SRID(POINT(%s, %s), 4326))
 """
+
+INSERT_HOUSE_ROW_TEMPLATE = (
+    "(%s, %s, %s, %s, %s, "
+    "%s, %s, %s, %s, %s, "
+    "%s, %s, %s, %s, %s, "
+    "%s, %s, %s, %s, %s, "
+    "%s, ST_SRID(POINT(%s, %s), 4326))"
+)
 
 INSERT_MAPPING_SQL = f"""
 INSERT INTO {MAPPING_TABLE_NAME}
@@ -223,29 +229,38 @@ try:
         cursor.execute(CREATE_MAPPING_TABLE_SQL)
         conn.commit()
 
-        # 거래된 주택: 거래 1건마다 insert하고, 새 TBL_TRADED_HOUSE.id로 건물 매핑 파라미터를 만든다.
-        mapping_params = []
+        # 거래된 주택: 배치 단위로 multi-row insert하고, 새 TBL_TRADED_HOUSE.id로 건물 매핑 파라미터를 만든다.
+        # multi-row INSERT의 lastrowid는 첫 행의 id이며, InnoDB는 한 문장의 행들에 연속된 id를
+        # 부여하므로 i번째 행의 id는 lastrowid + i 이다. (MAX(id)로 연속 여부를 검증한다.)
         inserted_house = 0
-        for i, r in enumerate(house_rows, start=1):
-            building_pks, r = r[0], r[1:]
-            cursor.execute(INSERT_HOUSE_SQL, r)
-            house_id = cursor.lastrowid
-            mapping_params.extend((house_id, pk) for pk in building_pks)
-            inserted_house += 1
-            if i % INSERT_BATCH_SIZE == 0:
-                conn.commit()
-                print(f"거래된 주택 삽입 진행: {inserted_house}/{len(house_rows)}")
-        conn.commit()
-        print(f"거래된 주택 삽입 완료: {inserted_house}/{len(house_rows)}")
-
-        # 건물 매핑: 대장pk가 콤마로 구분된 경우 값마다 개별 행으로 저장한다.
         inserted_mapping = 0
-        for i in range(0, len(mapping_params), INSERT_BATCH_SIZE):
-            batch = mapping_params[i : i + INSERT_BATCH_SIZE]
-            cursor.executemany(INSERT_MAPPING_SQL, batch)
+        for i in range(0, len(house_rows), INSERT_BATCH_SIZE):
+            batch = house_rows[i : i + INSERT_BATCH_SIZE]
+            values_sql = ",\n".join(
+                cursor.mogrify(INSERT_HOUSE_ROW_TEMPLATE, r[1:]) for r in batch
+            )
+            cursor.execute(INSERT_HOUSE_PREFIX + values_sql)
+            first_id = cursor.lastrowid
+            cursor.execute(f"SELECT MAX(id) FROM {HOUSE_TABLE_NAME}")
+            if cursor.fetchone()[0] != first_id + len(batch) - 1:
+                raise RuntimeError("삽입된 id가 연속되지 않아 건물 매핑을 만들 수 없습니다.")
+
+            # 건물 매핑: 대장pk가 콤마로 구분된 경우 값마다 개별 행으로 저장한다.
+            # (VALUES가 %s만으로 되어 있어 executemany가 multi-row INSERT로 합쳐 보낸다.)
+            mapping_params = [
+                (first_id + j, pk) for j, r in enumerate(batch) for pk in r[0]
+            ]
+            if mapping_params:
+                cursor.executemany(INSERT_MAPPING_SQL, mapping_params)
+
+            # 주택과 매핑을 같은 트랜잭션으로 커밋한다.
             conn.commit()
-            inserted_mapping += len(batch)
-            print(f"건물 매핑 삽입 진행: {inserted_mapping}/{len(mapping_params)}")
+            inserted_house += len(batch)
+            inserted_mapping += len(mapping_params)
+            print(
+                f"거래된 주택 삽입 진행: {inserted_house}/{len(house_rows)} "
+                f"(건물 매핑 누적 {inserted_mapping}건)"
+            )
 
     print(
         f"완료: 거래된 주택 {inserted_house}건, 건물 매핑 {inserted_mapping}건 삽입 "
