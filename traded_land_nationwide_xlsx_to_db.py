@@ -7,7 +7,7 @@
 # data/processed 안의 "*_좌표.xlsx"(add_coordinate_nationwide.py 결과물) 전체를 훑어
 # 전국 단위로 한 번에 적재한다.
 #
-# PNU가 채워진(매칭 성공) 행만 저장한다. 거래된 토지 테이블(traded_land) 하나에
+# PNU가 채워진(매칭 성공) 행만 저장한다. 거래된 토지 테이블(TBL_TRADED_LAND) 하나에
 # 거래 1건당 1행으로 저장한다 (같은 필지가 여러 번 거래된 경우 같은 pnu로 여러 행이 저장되며,
 # 토지 정보와 거래 정보가 한 행에 함께 들어간다).
 import glob
@@ -27,7 +27,7 @@ load_dotenv()
 XLSX_DIR = r"D:\dev\data\processed\traded_land_processed\coordinate"
 XLSX_GLOB = "*_좌표.xlsx"
 HEADER_ROW = 5  # 실제 표 헤더가 있는 엑셀 행(0-index)
-LAND_TABLE_NAME = "traded_land"
+LAND_TABLE_NAME = "TBL_TRADED_LAND"
 INSERT_BATCH_SIZE = 200
 
 DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
