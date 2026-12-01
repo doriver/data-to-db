@@ -38,42 +38,42 @@ DB_NAME = os.environ.get("MYSQL_DATABASE", "data02")
 
 CREATE_LAND_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {LAND_TABLE_NAME} (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    pnu VARCHAR(20) NOT NULL,
-    sigungu VARCHAR(100) NOT NULL,
-    beonji VARCHAR(20) NULL,
-    land_category VARCHAR(20) NULL,
-    use_district VARCHAR(50) NULL,
-    road_condition VARCHAR(20) NULL,
-    cancellation_date VARCHAR(20) NULL,
-    confirmed_beonji VARCHAR(20) NULL,
-    land_area DECIMAL(12,2) NULL,
-    official_land_price BIGINT NULL,
-    contract_year_month CHAR(6) NOT NULL,
-    contract_day TINYINT UNSIGNED NOT NULL,
-    contract_area DECIMAL(12,2) NULL,
-    transaction_amount BIGINT NULL,
-    share_type VARCHAR(20) NULL,
-    transaction_type VARCHAR(20) NULL,
-    brokerage_location VARCHAR(100) NULL,
-    coordinates POINT NOT NULL SRID 4326,
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'pk',
+    sigungu VARCHAR(100) NOT NULL COMMENT '시군구',
+    beonji VARCHAR(20) NULL COMMENT '번지',
+    land_category VARCHAR(20) NULL COMMENT '지목',
+    use_district VARCHAR(50) NULL COMMENT '용도지역',
+    road_condition VARCHAR(20) NULL COMMENT '도로조건',
+    contract_year_month CHAR(6) NOT NULL COMMENT '계약년월(YYYYMM)',
+    contract_day TINYINT UNSIGNED NOT NULL COMMENT '계약일',
+    contract_area DECIMAL(12,2) NULL COMMENT '계약면적(㎡)',
+    transaction_amount BIGINT NULL COMMENT '거래금액(만원)',
+    share_type VARCHAR(20) NULL COMMENT '지분구분',
+    cancellation_date VARCHAR(20) NULL COMMENT '해제사유발생일',
+    transaction_type VARCHAR(20) NULL COMMENT '거래유형',
+    brokerage_location VARCHAR(100) NULL COMMENT '중개사소재지',
+    pnu VARCHAR(20) NOT NULL COMMENT '필지고유번호(PNU)',
+    confirmed_beonji VARCHAR(20) NULL COMMENT '확정번지',
+    land_area DECIMAL(12,2) NULL COMMENT '토지면적(㎡)',
+    official_land_price BIGINT NULL COMMENT '공시지가(원/㎡)',
+    coordinates POINT NOT NULL SRID 4326 COMMENT '좌표(경도 x, 위도 y / WGS84, 매칭 실패 시 0,0)',
     PRIMARY KEY (id),
     INDEX idx_pnu (pnu),
     SPATIAL INDEX idx_coordinates (coordinates)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='토지(매매) 실거래가 - 거래 1건당 1행';
 """
 
 INSERT_LAND_SQL = f"""
 INSERT INTO {LAND_TABLE_NAME}
-    (pnu, sigungu, beonji, land_category, use_district,
-     road_condition, cancellation_date, confirmed_beonji, land_area, official_land_price,
-     contract_year_month, contract_day, contract_area, transaction_amount,
-     share_type, transaction_type, brokerage_location, coordinates)
+    (sigungu, beonji, land_category, use_district, road_condition,
+     contract_year_month, contract_day, contract_area, transaction_amount, share_type,
+     cancellation_date, transaction_type, brokerage_location,
+     pnu, confirmed_beonji, land_area, official_land_price, coordinates)
 VALUES
     (%s, %s, %s, %s, %s,
      %s, %s, %s, %s, %s,
-     %s, %s, %s, %s,
-     %s, %s, %s, ST_SRID(POINT(%s, %s), 4326))
+     %s, %s, %s,
+     %s, %s, %s, %s, ST_SRID(POINT(%s, %s), 4326))
 """
 
 
@@ -130,23 +130,23 @@ for xlsx_path in xlsx_paths:
     for row in matched.itertuples(index=False):
         land_rows.append(
             (
-                row.PNU,
                 row.시군구,
                 none_if_dash(row.번지),
                 none_if_dash(row.지목),
                 none_if_dash(row.용도지역),
                 none_if_dash(row.도로조건),
-                none_if_dash(row.해제사유발생일),
-                none_if_dash(row.확정번지),
-                none_if_dash(row.토지면적),
-                none_if_dash(row.공시지가),
                 f"{row.계약년월}",
                 int(row.계약일),
                 none_if_dash(row.계약면적),
                 parse_amount(none_if_dash(row.거래금액)),
                 none_if_dash(row.지분구분),
+                none_if_dash(row.해제사유발생일),
                 none_if_dash(row.거래유형),
                 none_if_dash(row.중개사소재지),
+                row.PNU,
+                none_if_dash(row.확정번지),
+                none_if_dash(row.토지면적),
+                none_if_dash(row.공시지가),
                 zero_if_missing(row.경도x),
                 zero_if_missing(row.위도y),
             )
