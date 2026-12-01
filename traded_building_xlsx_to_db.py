@@ -9,13 +9,13 @@
 # 일반건물 실거래 스키마인 파일만 골라 처리한다 (find_general_building.py의
 # _is_general_building_file과 동일한 판별 방식).
 #
-# PNU가 채워진(매칭 성공) 행만 저장한다. 거래된 건물 테이블(traded_general_building) 하나에
+# PNU가 채워진(매칭 성공) 행만 저장한다. 거래된 건물 테이블(TBL_TRADED_GENERAL_BUILDING) 하나에
 # 거래 1건당 1행으로 저장한다 (같은 건물이 여러 번 거래된 경우 같은 pnu로 여러 행이 저장되며,
-# 건물 정보와 거래 정보가 한 행에 함께 들어간다). 건물 매핑도 거래 행(traded_general_building.id)마다 만든다.
+# 건물 정보와 거래 정보가 한 행에 함께 들어간다). 건물 매핑도 거래 행(TBL_TRADED_GENERAL_BUILDING.id)마다 만든다.
 #
 # 총괄표제 존재여부가 O인 경우 대장pk가 콤마로 구분된 여러 값일 수 있으며, 이때
-# general_building_mapping_building에는 값마다 개별 행으로 저장한다. 대장pk가
-# 없는 행은 general_building_mapping_building에 매핑 행을 만들지 않는다.
+# TBL_MAPPING_GENERAL_BUILDING에는 값마다 개별 행으로 저장한다. 대장pk가
+# 없는 행은 TBL_MAPPING_GENERAL_BUILDING에 매핑 행을 만들지 않는다.
 import glob
 import math
 import os
@@ -34,72 +34,74 @@ XLSX_DIR = r"D:\dev\data\processed\traded_general_building_processed\coordinate"
 XLSX_GLOB = "*_좌표.xlsx"
 HEADER_ROW = 5  # 실제 표 헤더가 있는 엑셀 행(0-index)
 REQUIRED_COLUMNS = {"지번", "건축물주용도"}  # 일반건물 실거래 스키마 판별용
-BUILDING_TABLE_NAME = "traded_general_building"
-MAPPING_TABLE_NAME = "general_building_mapping_building"
+BUILDING_TABLE_NAME = "TBL_TRADED_GENERAL_BUILDING"
+MAPPING_TABLE_NAME = "TBL_MAPPING_GENERAL_BUILDING"
 INSERT_BATCH_SIZE = 200
 
 DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
 DB_USER = os.environ["MYSQL_USER"]
 DB_PASSWORD = os.environ["MYSQL_PASSWORD"]
-DB_NAME = os.environ.get("MYSQL_DATABASE", "data03")
+DB_NAME = os.environ.get("MYSQL_DATABASE", "data05")
 
 CREATE_BUILDING_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {BUILDING_TABLE_NAME} (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    pnu VARCHAR(20) NOT NULL,
-    sigungu VARCHAR(100) NOT NULL,
-    building_type VARCHAR(10) NULL,
-    beonji VARCHAR(20) NULL,
-    road_name VARCHAR(100) NULL,
-    use_district VARCHAR(50) NULL,
-    main_use VARCHAR(30) NULL,
-    road_condition VARCHAR(20) NULL,
-    total_floor_area DECIMAL(12,2) NULL,
-    site_area DECIMAL(12,2) NULL,
-    built_year SMALLINT NULL,
-    confirmed_beonji VARCHAR(20) NULL,
-    has_overall_title BOOLEAN NOT NULL,
-    land_area DECIMAL(12,2) NULL,
-    official_land_price BIGINT NULL,
-    contract_year_month CHAR(6) NOT NULL,
-    contract_day TINYINT UNSIGNED NOT NULL,
-    transaction_amount BIGINT NULL,
-    buyer VARCHAR(100) NULL,
-    seller VARCHAR(100) NULL,
-    transaction_type VARCHAR(20) NULL,
-    brokerage_location VARCHAR(100) NULL,
-    coordinates POINT NOT NULL SRID 4326,
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'pk',
+    sigungu VARCHAR(100) NOT NULL COMMENT '시군구',
+    building_type VARCHAR(10) NULL COMMENT '유형',
+    jibeon VARCHAR(20) NULL COMMENT '지번',
+    road_name VARCHAR(100) NULL COMMENT '도로명',
+    use_district VARCHAR(50) NULL COMMENT '용도지역',
+    main_use VARCHAR(30) NULL COMMENT '건축물주용도',
+    road_condition VARCHAR(20) NULL COMMENT '도로조건',
+    total_floor_area DECIMAL(12,2) NULL COMMENT '전용/연면적(㎡)',
+    site_area DECIMAL(12,2) NULL COMMENT '대지면적(㎡)',
+    transaction_amount BIGINT NULL COMMENT '거래금액(만원)',
+    buyer VARCHAR(100) NULL COMMENT '매수자',
+    seller VARCHAR(100) NULL COMMENT '매도자',
+    contract_year_month CHAR(6) NOT NULL COMMENT '계약년월(YYYYMM)',
+    contract_day TINYINT UNSIGNED NOT NULL COMMENT '계약일',
+    share_type VARCHAR(20) NULL COMMENT '지분구분',
+    built_year SMALLINT NULL COMMENT '건축년도',
+    cancellation_date VARCHAR(20) NULL COMMENT '해제사유발생일',
+    transaction_type VARCHAR(20) NULL COMMENT '거래유형',
+    brokerage_location VARCHAR(100) NULL COMMENT '중개사소재지',
+    confirmed_jibeon VARCHAR(20) NULL COMMENT '확정번지',
+    has_overall_title BOOLEAN NOT NULL COMMENT '총괄표제 존재여부',
+    pnu VARCHAR(20) NOT NULL COMMENT '필지고유번호(PNU)',
+    land_area DECIMAL(12,2) NULL COMMENT '토지면적(㎡)',
+    official_land_price BIGINT NULL COMMENT '공시지가(원/㎡)',
+    coordinates POINT NOT NULL SRID 4326 COMMENT '좌표(경도 x, 위도 y / WGS84, 매칭 실패 시 0,0)',
     PRIMARY KEY (id),
     INDEX idx_pnu (pnu),
     SPATIAL INDEX idx_coordinates (coordinates)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='일반건물(상업업무용/공장창고등) 실거래가 - 거래 1건당 1행';
 """
 
 CREATE_MAPPING_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {MAPPING_TABLE_NAME} (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    traded_general_building_id BIGINT NOT NULL,
-    building_pk VARCHAR(30) NULL,
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'pk',
+    traded_general_building_id BIGINT NOT NULL COMMENT '{BUILDING_TABLE_NAME}.id',
+    building_pk VARCHAR(30) NULL COMMENT '건축물대장 pk(대장pk)',
     PRIMARY KEY (id),
     INDEX idx_traded_general_building_id (traded_general_building_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='거래된 일반건물 - 건축물대장 매핑 테이블';
 """
 
 INSERT_BUILDING_SQL = f"""
 INSERT INTO {BUILDING_TABLE_NAME}
-    (pnu, sigungu, building_type, beonji, road_name,
-     use_district, main_use, road_condition, total_floor_area, site_area,
-     built_year, confirmed_beonji, has_overall_title, land_area, official_land_price,
-     contract_year_month, contract_day, transaction_amount, buyer, seller,
-     transaction_type, brokerage_location,
+    (sigungu, building_type, jibeon, road_name, use_district,
+     main_use, road_condition, total_floor_area, site_area, transaction_amount,
+     buyer, seller, contract_year_month, contract_day, share_type,
+     built_year, cancellation_date, transaction_type, brokerage_location, confirmed_jibeon,
+     has_overall_title, pnu, land_area, official_land_price,
      coordinates)
 VALUES
     (%s, %s, %s, %s, %s,
      %s, %s, %s, %s, %s,
      %s, %s, %s, %s, %s,
      %s, %s, %s, %s, %s,
-     %s, %s,
+     %s, %s, %s, %s,
      ST_SRID(POINT(%s, %s), 4326))
 """
 
@@ -195,7 +197,6 @@ for xlsx_path in xlsx_paths:
         building_rows.append(
             (
                 split_building_pks(row.대장pk),
-                row.PNU,
                 row.시군구,
                 none_if_dash(row.유형),
                 none_if_dash(row.지번),
@@ -205,18 +206,21 @@ for xlsx_path in xlsx_paths:
                 none_if_dash(row.도로조건),
                 none_if_dash(row.연면적),
                 none_if_dash(row.대지면적),
-                int(built_year) if built_year is not None else None,
-                none_if_dash(row.확정번지),
-                row.총괄표제존재여부 == "O",
-                none_if_dash(row.토지면적),
-                none_if_dash(row.공시지가),
-                f"{row.계약년월}",
-                int(row.계약일),
                 parse_amount(none_if_dash(row.거래금액)),
                 none_if_dash(row.매수자),
                 none_if_dash(row.매도자),
+                f"{row.계약년월}",
+                int(row.계약일),
+                none_if_dash(row.지분구분),
+                int(built_year) if built_year is not None else None,
+                none_if_dash(row.해제사유발생일),
                 none_if_dash(row.거래유형),
                 none_if_dash(row.중개사소재지),
+                none_if_dash(row.확정번지),
+                row.총괄표제존재여부 == "O",
+                row.PNU,
+                none_if_dash(row.토지면적),
+                none_if_dash(row.공시지가),
                 zero_if_missing(row.경도x),
                 zero_if_missing(row.위도y),
             )
@@ -242,7 +246,7 @@ try:
         cursor.execute(CREATE_MAPPING_TABLE_SQL)
         conn.commit()
 
-        # 거래된 건물: 거래 1건당 1행 insert하고, 새 traded_general_building.id로 건물 매핑 파라미터를 만든다.
+        # 거래된 건물: 거래 1건당 1행 insert하고, 새 TBL_TRADED_GENERAL_BUILDING.id로 건물 매핑 파라미터를 만든다.
         mapping_params = []
         inserted_building = 0
         for i, r in enumerate(building_rows, start=1):
