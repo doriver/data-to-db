@@ -34,13 +34,13 @@ DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
 DB_USER = os.environ["MYSQL_USER"]
 DB_PASSWORD = os.environ["MYSQL_PASSWORD"]
-DB_NAME = os.environ.get("MYSQL_DATABASE", "data02")
+DB_NAME = os.environ.get("MYSQL_DATABASE", "data05")
 
 CREATE_LAND_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {LAND_TABLE_NAME} (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'pk',
     sigungu VARCHAR(100) NOT NULL COMMENT '시군구',
-    beonji VARCHAR(20) NULL COMMENT '번지',
+    jibeon VARCHAR(20) NULL COMMENT '번지',
     land_category VARCHAR(20) NULL COMMENT '지목',
     use_district VARCHAR(50) NULL COMMENT '용도지역',
     road_condition VARCHAR(20) NULL COMMENT '도로조건',
@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS {LAND_TABLE_NAME} (
     transaction_type VARCHAR(20) NULL COMMENT '거래유형',
     brokerage_location VARCHAR(100) NULL COMMENT '중개사소재지',
     pnu VARCHAR(20) NOT NULL COMMENT '필지고유번호(PNU)',
-    confirmed_beonji VARCHAR(20) NULL COMMENT '확정번지',
+    confirmed_jibeon VARCHAR(20) NULL COMMENT '확정번지',
     land_area DECIMAL(12,2) NULL COMMENT '토지면적(㎡)',
     official_land_price BIGINT NULL COMMENT '공시지가(원/㎡)',
     coordinates POINT NOT NULL SRID 4326 COMMENT '좌표(경도 x, 위도 y / WGS84, 매칭 실패 시 0,0)',
@@ -65,10 +65,10 @@ CREATE TABLE IF NOT EXISTS {LAND_TABLE_NAME} (
 
 INSERT_LAND_SQL = f"""
 INSERT INTO {LAND_TABLE_NAME}
-    (sigungu, beonji, land_category, use_district, road_condition,
+    (sigungu, jibeon, land_category, use_district, road_condition,
      contract_year_month, contract_day, contract_area, transaction_amount, share_type,
      cancellation_date, transaction_type, brokerage_location,
-     pnu, confirmed_beonji, land_area, official_land_price, coordinates)
+     pnu, confirmed_jibeon, land_area, official_land_price, coordinates)
 VALUES
     (%s, %s, %s, %s, %s,
      %s, %s, %s, %s, %s,
@@ -113,7 +113,7 @@ total_skipped = 0
 total_no_coord = 0
 
 for xlsx_path in xlsx_paths:
-    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype={"PNU": str})
+    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype={"PNU": str}, engine="calamine")
     df = df.rename(columns={"거래금액(만원)": "거래금액"})
 
     matched = df[df["PNU"].notna()].copy()
