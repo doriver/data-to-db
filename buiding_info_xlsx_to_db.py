@@ -47,8 +47,8 @@ CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
     ledger_site_area DECIMAL(12,2) NULL COMMENT '대장상 대지면적(㎡)',
     building_area DECIMAL(12,2) NULL COMMENT '건축면적(㎡)',
     ledger_total_floor_area DECIMAL(12,2) NULL COMMENT '대장상 연면적(㎡)',
-    building_coverage_ratio DECIMAL(8,2) NULL COMMENT '건폐율(%)',
-    floor_area_ratio DECIMAL(8,2) NULL COMMENT '용적률(%)',
+    building_coverage_ratio DECIMAL(12,2) NULL COMMENT '건폐율(%)',
+    floor_area_ratio DECIMAL(12,2) NULL COMMENT '용적률(%)',
     floor_area_ratio_calc_area DECIMAL(12,2) NULL COMMENT '용적률산정연면적(㎡)',
     main_structure VARCHAR(50) NULL COMMENT '주구조',
     main_use VARCHAR(50) NULL COMMENT '주용도',
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
     approval_date CHAR(8) NULL COMMENT '사용승인일',
     PRIMARY KEY (id),
     UNIQUE INDEX idx_building_pk (building_pk)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='건물정보(건축물대장)';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='건물정보(건축물대장), 실거래 건물가격 계산하는데 사용됨.';
 """
 
 # 행 템플릿을 mogrify로 직접 이어붙여 "INSERT ... VALUES (...), (...), ..." 한 문장으로 보낸다.
