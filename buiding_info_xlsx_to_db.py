@@ -9,7 +9,7 @@
 # 1행에 통계 요약, 2행은 빈 줄, 3행부터 표가 시작하는 동일한 레이아웃이라 header=2로 읽는다.
 #
 # building_pk(대장pk)를 고유하게 저장한다. 같은 건물이 일반건물/단독다가구 두 파일에
-# 걸쳐 중복 등장하는 경우가 있어(예: 총 11건), 전체 파일을 통틀어 처음 등장한 행만
+# 걸쳐 중복 등장하는 경우가 있어(예: 총 2,891건), 전체 파일을 통틀어 처음 등장한 행만
 # 저장하고 이후 중복은 건너뛴다.
 import glob
 import math
@@ -28,8 +28,8 @@ load_dotenv()
 XLSX_DIR = r"D:\dev\data\processed\traded_whole\building"
 XLSX_GLOB = "*건물정보.xlsx"
 HEADER_ROW = 2  # 실제 표 헤더가 있는 엑셀 행(0-index)
-TABLE_NAME = "building_info"
-INSERT_BATCH_SIZE = 200
+TABLE_NAME = "TBL_BUILDING_LEDGER"
+INSERT_BATCH_SIZE = 2000  # multi-row INSERT 1건에 묶을 행 수
 
 DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
@@ -61,7 +61,8 @@ CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='건물정보(건축물대장)';
 """
 
-INSERT_SQL = f"""
+# 행 템플릿을 mogrify로 직접 이어붙여 "INSERT ... VALUES (...), (...), ..." 한 문장으로 보낸다.
+INSERT_PREFIX = f"""
 INSERT INTO {TABLE_NAME}
     (building_pk, address, building_name, dong_name,
      ledger_site_area, building_area, ledger_total_floor_area,
@@ -69,12 +70,15 @@ INSERT INTO {TABLE_NAME}
      main_structure, main_use, main_roof,
      above_ground_floors, underground_floors, approval_date)
 VALUES
-    (%s, %s, %s, %s,
-     %s, %s, %s,
-     %s, %s, %s,
-     %s, %s, %s,
-     %s, %s, %s)
 """
+
+INSERT_ROW_TEMPLATE = (
+    "(%s, %s, %s, %s, "
+    "%s, %s, %s, "
+    "%s, %s, %s, "
+    "%s, %s, %s, "
+    "%s, %s, %s)"
+)
 
 
 def none_if_dash(value):
@@ -168,7 +172,10 @@ try:
         inserted = 0
         for i in range(0, len(building_rows), INSERT_BATCH_SIZE):
             batch = building_rows[i : i + INSERT_BATCH_SIZE]
-            cursor.executemany(INSERT_SQL, batch)
+            values_sql = ",\n".join(
+                cursor.mogrify(INSERT_ROW_TEMPLATE, r) for r in batch
+            )
+            cursor.execute(INSERT_PREFIX + values_sql)
             conn.commit()
             inserted += len(batch)
             print(f"건물정보 삽입 진행: {inserted}/{len(building_rows)}")
