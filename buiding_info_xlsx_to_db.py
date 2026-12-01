@@ -25,7 +25,7 @@ if sys.stdout.encoding.lower() != "utf-8":
 
 load_dotenv()
 
-XLSX_DIR = "data/processed"
+XLSX_DIR = r"D:\dev\data\processed\traded_whole\building"
 XLSX_GLOB = "*건물정보.xlsx"
 HEADER_ROW = 2  # 실제 표 헤더가 있는 엑셀 행(0-index)
 TABLE_NAME = "building_info"
@@ -35,30 +35,30 @@ DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
 DB_USER = os.environ["MYSQL_USER"]
 DB_PASSWORD = os.environ["MYSQL_PASSWORD"]
-DB_NAME = os.environ.get("MYSQL_DATABASE", "data03")
+DB_NAME = os.environ.get("MYSQL_DATABASE", "data05")
 
 CREATE_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
-    id BIGINT NOT NULL AUTO_INCREMENT,
-    building_pk VARCHAR(30) NOT NULL,
-    address VARCHAR(255) NOT NULL,
-    building_name VARCHAR(100) NULL,
-    dong_name VARCHAR(50) NULL,
-    ledger_site_area DECIMAL(12,2) NULL,
-    building_area DECIMAL(12,2) NULL,
-    ledger_total_floor_area DECIMAL(12,2) NULL,
-    building_coverage_ratio DECIMAL(8,2) NULL,
-    floor_area_ratio DECIMAL(8,2) NULL,
-    floor_area_ratio_calc_area DECIMAL(12,2) NULL,
-    main_structure VARCHAR(50) NULL,
-    main_use VARCHAR(50) NULL,
-    main_roof VARCHAR(50) NULL,
-    above_ground_floors SMALLINT NULL,
-    underground_floors SMALLINT NULL,
-    approval_date CHAR(8) NULL,
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT 'pk',
+    building_pk VARCHAR(30) NOT NULL COMMENT '건축물대장 pk(대장pk)',
+    address VARCHAR(255) NOT NULL COMMENT '지번주소',
+    building_name VARCHAR(100) NULL COMMENT '건물명',
+    dong_name VARCHAR(50) NULL COMMENT '동명',
+    ledger_site_area DECIMAL(12,2) NULL COMMENT '대장상 대지면적(㎡)',
+    building_area DECIMAL(12,2) NULL COMMENT '건축면적(㎡)',
+    ledger_total_floor_area DECIMAL(12,2) NULL COMMENT '대장상 연면적(㎡)',
+    building_coverage_ratio DECIMAL(8,2) NULL COMMENT '건폐율(%)',
+    floor_area_ratio DECIMAL(8,2) NULL COMMENT '용적률(%)',
+    floor_area_ratio_calc_area DECIMAL(12,2) NULL COMMENT '용적률산정연면적(㎡)',
+    main_structure VARCHAR(50) NULL COMMENT '주구조',
+    main_use VARCHAR(50) NULL COMMENT '주용도',
+    main_roof VARCHAR(50) NULL COMMENT '주지붕',
+    above_ground_floors SMALLINT NULL COMMENT '지상층수',
+    underground_floors SMALLINT NULL COMMENT '지하층수',
+    approval_date CHAR(8) NULL COMMENT '사용승인일',
     PRIMARY KEY (id),
     UNIQUE INDEX idx_building_pk (building_pk)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='건물정보(건축물대장)';
 """
 
 INSERT_SQL = f"""
@@ -98,7 +98,7 @@ total_count = 0
 total_skipped = 0
 
 for xlsx_path in xlsx_paths:
-    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype={"대장pk": str})
+    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype={"대장pk": str}, engine="calamine")
     df = df.rename(
         columns={
             "대장상 대지면적(㎡)": "대장상대지면적",

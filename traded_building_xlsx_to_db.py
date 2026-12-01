@@ -176,7 +176,7 @@ total_skipped = 0
 total_no_coord = 0
 
 for xlsx_path in xlsx_paths:
-    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype={"PNU": str, "대장pk": str})
+    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype={"PNU": str, "대장pk": str}, engine="calamine")
     df = df.rename(
         columns={
             "거래금액(만원)": "거래금액",
