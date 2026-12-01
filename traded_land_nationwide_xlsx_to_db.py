@@ -28,7 +28,7 @@ XLSX_DIR = r"D:\dev\data\processed\traded_land_processed\coordinate"
 XLSX_GLOB = "*_좌표.xlsx"
 HEADER_ROW = 5  # 실제 표 헤더가 있는 엑셀 행(0-index)
 LAND_TABLE_NAME = "TBL_TRADED_LAND"
-INSERT_BATCH_SIZE = 200
+INSERT_BATCH_SIZE = 2000  # multi-row INSERT 1건에 묶을 행 수
 
 DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
@@ -63,18 +63,24 @@ CREATE TABLE IF NOT EXISTS {LAND_TABLE_NAME} (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='토지(매매) 실거래가 - 거래 1건당 1행';
 """
 
-INSERT_LAND_SQL = f"""
+# VALUES 안에 ST_SRID(POINT(...)) 함수가 있어 pymysql executemany가 multi-row INSERT로
+# 합쳐주지 않고 행마다 execute한다. 그래서 행 템플릿을 mogrify로 직접 이어붙여
+# "INSERT ... VALUES (...), (...), ..." 한 문장으로 보낸다.
+INSERT_LAND_PREFIX = f"""
 INSERT INTO {LAND_TABLE_NAME}
     (sigungu, jibeon, land_category, use_district, road_condition,
      contract_year_month, contract_day, contract_area, transaction_amount, share_type,
      cancellation_date, transaction_type, brokerage_location,
      pnu, confirmed_jibeon, land_area, official_land_price, coordinates)
 VALUES
-    (%s, %s, %s, %s, %s,
-     %s, %s, %s, %s, %s,
-     %s, %s, %s,
-     %s, %s, %s, %s, ST_SRID(POINT(%s, %s), 4326))
 """
+
+INSERT_LAND_ROW_TEMPLATE = (
+    "(%s, %s, %s, %s, %s, "
+    "%s, %s, %s, %s, %s, "
+    "%s, %s, %s, "
+    "%s, %s, %s, %s, ST_SRID(POINT(%s, %s), 4326))"
+)
 
 
 def none_if_dash(value):
@@ -174,7 +180,10 @@ try:
         inserted_land = 0
         for i in range(0, len(land_rows), INSERT_BATCH_SIZE):
             batch = land_rows[i : i + INSERT_BATCH_SIZE]
-            cursor.executemany(INSERT_LAND_SQL, batch)
+            values_sql = ",\n".join(
+                cursor.mogrify(INSERT_LAND_ROW_TEMPLATE, r) for r in batch
+            )
+            cursor.execute(INSERT_LAND_PREFIX + values_sql)
             conn.commit()
             inserted_land += len(batch)
             print(f"거래된 토지 삽입 진행: {inserted_land}/{len(land_rows)}")
