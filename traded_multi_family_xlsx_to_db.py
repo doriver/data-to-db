@@ -26,7 +26,7 @@ load_dotenv()
 XLSX_DIR = r"D:\dev\data\raw\multi_family_sale"
 XLSX_GLOB = os.path.join("*", "source.xlsx")
 HEADER_ROW = 12  # 실제 표 헤더(NO, 시군구, ...)가 있는 엑셀 행(0-index)
-TABLE_NAME = "TBL_TRADED_MULTI_FAMILY"
+TABLE_NAME = "TBL_TRADED_MULTI_HOUSE"
 INSERT_BATCH_SIZE = 2000  # executemany 1회에 묶을 행 수
 DRM_MAGIC = b"SCDSA004"  # SoftCamp DRM 암호화 파일 시그니처
 
@@ -34,7 +34,7 @@ DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
 DB_USER = os.environ["MYSQL_USER"]
 DB_PASSWORD = os.environ["MYSQL_PASSWORD"]
-DB_NAME = os.environ.get("MYSQL_DATABASE", "data05")
+DB_NAME = os.environ.get("MYSQL_DATABASE", "data03")
 
 CREATE_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
@@ -123,7 +123,7 @@ def read_expected_count(xlsx_path):
 
 # xlsx 한 개를 읽어 INSERT 파라미터 튜플 리스트로 변환한다.
 def build_rows(xlsx_path):
-    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype=str, engine="calamine")
+    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype=str)
     df = df.rename(
         columns={
             "전용면적(㎡)": "전용면적",

@@ -35,7 +35,7 @@ DB_HOST = os.environ.get("MYSQL_HOST", "127.0.0.1")
 DB_PORT = int(os.environ.get("MYSQL_PORT", "3307"))
 DB_USER = os.environ["MYSQL_USER"]
 DB_PASSWORD = os.environ["MYSQL_PASSWORD"]
-DB_NAME = os.environ.get("MYSQL_DATABASE", "data05")
+DB_NAME = os.environ.get("MYSQL_DATABASE", "data03")
 
 CREATE_TABLE_SQL = f"""
 CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
@@ -124,7 +124,7 @@ def read_expected_count(xlsx_path):
 
 # xlsx 한 개를 읽어 INSERT 파라미터 튜플 리스트로 변환한다.
 def build_rows(xlsx_path):
-    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype=str, engine="calamine")
+    df = pd.read_excel(xlsx_path, header=HEADER_ROW, dtype=str)
     df = df.rename(
         columns={
             "전용면적(㎡)": "전용면적",
